@@ -1,4 +1,4 @@
-import { renderStreakStatus } from "./util.js?v=18";
+import { renderStreakStatus } from "./util.js?v=19";
 
 // Concurrency / race-condition interleaving stepper + prediction quiz.
 // block: {

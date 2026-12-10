@@ -32,7 +32,7 @@ export default {
     },
     {
       heading: "Base-and-bounds trade-offs — and why segmentation follows",
-      body: "Advantages: cheap in hardware (just two registers) and cheap at runtime (one add, one compare, per memory access) — real machines like the Cray-1 used exactly this. Disadvantages: growing a process is expensive or outright impossible (there may be nothing free right after it in physical memory), there's no way to share code or data between processes (the whole address space is one undifferentiated blob), and a lot of the address space between the stack and the heap sits allocated but unused, wasting physical memory on nothing. The fix for all three: stop treating the whole address space as one segment, and give code, stack, and heap each their OWN base/bounds pair.",
+      body: "Advantages: cheap in hardware (just two registers) and cheap at runtime (one add, one compare, per memory access) — real machines like the Cray-1 used exactly this. Disadvantages: growing a process is expensive or outright impossible (there may be nothing free right after it in physical memory), there's no way to share code or data between processes (the whole address space is one undifferentiated blob), and a lot of the address space between the stack and the heap sits allocated but unused inside the process's own slot — wasted space the textbook calls INTERNAL fragmentation. The fix for all three: stop treating the whole address space as one segment, and give code, stack, and heap each their OWN base/bounds pair.",
     },
     {
       heading: "Segmentation: one base/bounds pair per logical piece",
@@ -48,7 +48,7 @@ export default {
     },
     {
       heading: "The stack grows the other way",
-      body: "Unlike code and heap (which grow upward, toward higher addresses, FILO on the heap side isn't quite right — heap just grows up as you allocate more), the stack grows BACKWARD, toward lower addresses, as more is pushed onto it. Segmentation hardware needs an extra direction bit per segment to know which way is 'growing' for that segment, so the bounds check still works correctly for a segment that expands downward instead of upward.",
+      body: "Code is fixed-size once loaded, so it doesn't grow. Heap grows UPWARD (toward higher addresses) as you malloc() more. The stack is different: it grows BACKWARD, toward lower addresses, as more gets pushed onto it (the slides' shorthand for this is FILO — first in, last out). Segmentation hardware needs an extra direction bit per segment to know which way is 'growing' for that segment, so the bounds check still works correctly for a segment that expands downward instead of upward.",
     },
     {
       heading: "Segmentation's own trade-off: fragmentation",
@@ -69,6 +69,7 @@ export default {
         { front: "Free list", back: "The OS data structure tracking which chunks of physical memory are currently available, consulted when a new process needs space allocated." },
         { front: "Dynamic relocation", back: "The OS can move a stopped process's memory to a new physical location, update its base/bounds in its PCB, and reschedule it — the process never notices it was moved." },
         { front: "Base-and-bounds' 3 disadvantages", back: "Growing a process can be expensive/impossible, no way to share code or data between processes, and unused space between stack/heap is wasted (allocated but unused)." },
+        { front: "Internal fragmentation", back: "Wasted space INSIDE a process's own allocated slot — e.g. the unused gap between the stack and heap in plain base-and-bounds. Contrast with external fragmentation, which is wasted space BETWEEN allocations." },
         { front: "Segmentation", back: "Splitting an address space into independently-placed pieces (code, heap, stack), each with its OWN base/bounds pair, so each can be placed, shared, and protected separately." },
         { front: "Segment-relative address translation", back: "offset = virtual_address - segment's_own_virtual_start; physical = segment_physical_base + offset." },
         { front: "Direction bit", back: "An extra per-segment flag segmentation hardware needs because the stack grows DOWNWARD (toward lower addresses) while code/heap grow upward — the bounds check differs depending on which way is 'growing.'" },
@@ -145,6 +146,7 @@ export default {
         { term: "Free list", def: "What the OS searches when a new process starts, to find enough contiguous free physical memory for it." },
         { term: "Compaction", def: "Rearranges memory to consolidate scattered free gaps -- fixes fragmentation, but is slow at large scale." },
         { term: "Direction bit", def: "Lets segmentation hardware correctly bounds-check a segment (like the stack) that grows toward lower addresses instead of higher ones." },
+        { term: "Internal fragmentation", def: "Wasted space INSIDE one process's own allocated slot (e.g. the gap between stack and heap in base-and-bounds)." },
       ],
     },
     {
