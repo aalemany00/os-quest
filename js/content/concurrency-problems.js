@@ -44,6 +44,10 @@ export default {
       heading: "Detect and recover: just let it happen occasionally",
       body: "Instead of preventing deadlock, periodically build a resource-allocation graph (who holds what, who's waiting for what) and check it for cycles. No cycle = no deadlock. If a cycle IS found, the system preempts a resource — forcibly takes it from one of the deadlocked processes to break the cycle (or in the extreme case, just reboots). This trades a (hopefully rare) disruptive recovery for not having to restrict every lock in the system. Many real database systems use exactly this strategy, since full prevention can be too restrictive for their workloads. Checking is expensive (it means walking the whole graph of processes and resources), so it's run only as often as the actual deadlock risk and cost justify.",
     },
+    {
+      heading: "Reading a resource-allocation graph: a cycle isn't always deadlock",
+      body: "Draw it as circles (processes) and rectangles (resource types, each holding one dot per instance it has). An arrow from a process to a resource means 'requesting'; an arrow from a resource to a process means 'holding one instance of it'. With single-instance resources, a cycle always means deadlock. But once a resource type has multiple instances, a cycle is still NECESSARY for deadlock but no longer SUFFICIENT — you also have to check whether every process holding something inside the cycle is itself stuck waiting. If even one process holds an instance but isn't waiting on anything, it can run to completion and release that instance, which can feed the next process in the cycle and unwind the whole thing. Only when every holder in the cycle is also itself a blocked requester does the cycle become a genuine deadlock — that's the real test, not just 'is there a cycle'.",
+    },
   ],
   blocks: [
     {
@@ -163,6 +167,151 @@ export default {
           ],
           correctIndex: 1,
           explain: "A cycle in the resource-allocation graph is the formal signature of deadlock — every process in the cycle is waiting on the next one. Detection periodically checks for this and, if found, preempts a resource to force the cycle open.",
+        },
+      ],
+    },
+    {
+      type: "quiz",
+      id: "cp-rag-quiz",
+      title: "Reading a Resource-Allocation Graph: Cycle vs. Deadlock",
+      sampleSize: 4,
+      questions: [
+        {
+          q: "R1 has 2 instances: both are currently held, one by P1 and one by P3. R2 has 1 instance, held by P2. P2 is requesting R1 (both instances are busy). P1 is requesting R2 (already held by P2). P3 isn't requesting anything. Is there a cycle in this graph, and if so, where?",
+          options: [
+            "No cycle exists in this graph",
+            "Yes: P2 requests R1, R1 is held by P1, P1 requests R2, R2 is held by P2 — that closes the loop",
+            "Yes, but it's entirely contained within P3",
+            "There are two separate, unrelated cycles",
+          ],
+          correctIndex: 1,
+          explain: "Trace the arrows: P2 -> R1 (requesting), R1 -> P1 (P1 holds an instance), P1 -> R2 (requesting), R2 -> P2 (P2 holds the instance) — following those four arrows brings you back to P2, so that's a cycle.",
+        },
+        {
+          q: "Despite that cycle, is this actually a deadlock?",
+          options: [
+            "Yes — any cycle in a resource-allocation graph always means deadlock, no exceptions",
+            "No — P3 holds an R1 instance but isn't waiting on anything, so it can finish and release it; that freed instance satisfies P2, which then finishes and releases R2, which satisfies P1 — the cycle unwinds",
+            "No — because R2 only has a single instance",
+            "Yes — P1 and P2 are circularly waiting regardless of what P3 does",
+          ],
+          correctIndex: 1,
+          explain: "With multiple instances per resource, a cycle shows the POTENTIAL for deadlock but doesn't guarantee it. P3 is holding a needed R1 instance but isn't itself blocked, so it can always run to completion and free that instance, which lets the rest of the cycle resolve one process at a time.",
+        },
+        {
+          q: "Now suppose P3 ALSO starts requesting R2 (in addition to still holding its R1 instance), with everything else unchanged. Does this change whether it's a deadlock?",
+          options: [
+            "No change — it's still just a cycle, not a real deadlock",
+            "Yes — now P3 is blocked on R2 too, so every process holding something in the cycle (P1 holds nothing, P3 holds R1, P2 holds R2) is also itself waiting on something else. Nobody can finish and release anything, so this IS deadlock",
+            "No — adding another request can only make deadlock less likely",
+            "Yes, but only P1 and P2 are actually deadlocked; P3 is unaffected",
+          ],
+          correctIndex: 1,
+          explain: "Once P3 also waits on R2, there's no longer any process able to run to completion on its own: P1 waits on R2, P3 holds an R1 instance but now also waits on R2, and P2 holds R2 but waits on R1. Every holder is simultaneously a waiter, so nothing can ever unblock — genuine deadlock.",
+        },
+        {
+          q: "What's the general lesson these two scenarios teach about resource-allocation graphs once a resource type can have more than one instance?",
+          options: [
+            "A cycle always means deadlock, exactly as in the single-instance case",
+            "A cycle becomes necessary but no longer sufficient for deadlock — you still have to check whether every process holding a resource inside the cycle is itself unable to proceed",
+            "Multiple instances make deadlock impossible entirely",
+            "Cycles can only ever form when every resource has exactly one instance",
+          ],
+          correctIndex: 1,
+          explain: "That's exactly the contrast between the two scenarios above: same cycle shape, but it's only a deadlock once every holder in it is also stuck waiting. Single-instance resources happen to make that condition automatic, which is why 'cycle = deadlock' is only a shortcut for that special case.",
+        },
+      ],
+    },
+    {
+      type: "quiz",
+      id: "cp-bugtype-quiz",
+      title: "Naming the Bug: Atomicity or Order Violation?",
+      sampleSize: 3,
+      questions: [
+        {
+          q: "Thread A runs: `if (session->logFile != NULL) write_entry(session->logFile, msg);`. At the same time, Thread B (doing cleanup) runs: `session->logFile = NULL;`. If Thread B's assignment lands between Thread A's check and its use, Thread A dereferences a NULL pointer. What kind of bug is this?",
+          options: [
+            "An order violation — Thread B should always run before Thread A",
+            "An atomicity violation — the check and the use were meant to happen as one uninterruptible step, but Thread B can slip in between them",
+            "A deadlock between Thread A and Thread B",
+            "Not a bug — this code is correct as written",
+          ],
+          correctIndex: 1,
+          explain: "Thread A's check-then-use was implicitly assumed to be atomic. Without a lock held across both the check and the use (and across Thread B's assignment too), Thread B can break that assumption by running in the gap. Same shape as the MySQL proc_info bug, just different variable names.",
+        },
+        {
+          q: "Thread A runs `settings = load_settings();` (allocating and filling in a struct). Thread B, starting around the same time, immediately runs `int n = settings->max_connections;`, assuming Thread A has already finished. If Thread B runs first, `settings` is still NULL (or garbage) and it crashes. What kind of bug is this?",
+          options: [
+            "An atomicity violation — the read and write should be combined into one step",
+            "An order violation — Thread B needs Thread A's assignment to have already happened, but nothing enforces that one runs before the other",
+            "A hold-and-wait deadlock condition",
+            "Not a bug — load_settings() is presumably thread-safe",
+          ],
+          correctIndex: 1,
+          explain: "This is a pure ordering problem: Thread B's correctness depends on Thread A's write having already occurred, but there's no mechanism forcing that order. A lock wouldn't fix this (mutual exclusion says nothing about who goes first) — it needs a condition variable plus a state flag that Thread B can wait on.",
+        },
+        {
+          q: "Of these two bug types, which one is a condition variable specifically designed to solve, and why doesn't a plain mutex fix it?",
+          options: [
+            "The atomicity violation — locks can't provide mutual exclusion",
+            "The order violation — a mutex only guarantees one thread at a time in a region, it says nothing about WHICH thread runs first; a condition variable lets a thread block until a specific condition (like 'settings is ready') becomes true",
+            "Both equally — either bug type is fixed the same way",
+            "Neither — only process-level synchronization can solve either bug",
+          ],
+          correctIndex: 1,
+          explain: "Atomicity violations are fixed by wrapping the check-and-use (and the conflicting write) in the same lock. Order violations need more than exclusion — they need a thread to be able to wait for a specific event, which is exactly what a condition variable plus a state flag provides.",
+        },
+      ],
+    },
+    {
+      type: "quiz",
+      id: "cp-deadlock-arrangements",
+      title: "Could These Lock-Acquisition Arrangements Deadlock?",
+      sampleSize: 4,
+      questions: [
+        {
+          q: "Thread X acquires Lock 1 and Lock 2, but in an arbitrary order each time it runs (sometimes 1 then 2, sometimes 2 then 1). Thread Y always acquires Lock 1, then Lock 2 (fixed order). Could this combination deadlock?",
+          options: [
+            "No — since Thread Y always uses a fixed order, that alone is enough to stay safe",
+            "Yes — if Thread X happens to grab Lock 2 first, it can end up holding Lock 2 while waiting for Lock 1 at the same time Thread Y holds Lock 1 and waits for Lock 2 — a classic circular wait",
+            "No — deadlock requires at least three distinct locks",
+            "Yes, but only when both threads use a fixed order",
+          ],
+          correctIndex: 1,
+          explain: "One thread having a consistent order isn't enough to prevent deadlock if the OTHER thread's order is arbitrary — on some run, Thread X can reverse the usual order and recreate the textbook AB-BA deadlock with Thread Y.",
+        },
+        {
+          q: "Thread X: Lock 1 then Lock 2 (fixed). Thread Y: Lock 1, then Lock 2, then Lock 3 (fixed, same relative order as X on the locks they share). Could this deadlock?",
+          options: [
+            "Yes — three locks total means a cycle can always form somewhere",
+            "No — both threads agree on the relative order of every lock they share (always 1 before 2); Lock 3 is only ever touched by Y, so there's no second thread for it to cycle back to",
+            "Yes, but only if Thread Y happens to run first",
+            "No — deadlock becomes impossible as soon as more than two locks exist",
+          ],
+          correctIndex: 1,
+          explain: "Deadlock needs a cycle of waiting. Since X and Y never disagree on the order of the locks they both use, and Lock 3 has no second thread contending for it, there's no way to construct a cycle here, no matter how the threads interleave.",
+        },
+        {
+          q: "Thread X: Lock 1 then Lock 2 (fixed). Thread Y: Lock 2 then Lock 3 (fixed). Thread Z: Lock 1 and Lock 2, in an arbitrary order. Could this deadlock?",
+          options: [
+            "No — X and Y both use fixed, consistent orders, and that's what matters most",
+            "Yes — if Thread Z happens to grab Lock 2 before Lock 1, it can hold Lock 2 while waiting for Lock 1 at the same time Thread X holds Lock 1 and waits for Lock 2 — X and Z alone can deadlock, regardless of Thread Y",
+            "No — Thread Y breaks any possible cycle by only touching Lock 2 and Lock 3",
+            "Yes, but only if all three threads happen to run at the exact same instant",
+          ],
+          correctIndex: 1,
+          explain: "Thread Z's arbitrary order is the problem: X and Z alone can form an AB-BA cycle on Locks 1 and 2, completely independent of whatever Thread Y is doing with Locks 2 and 3. A well-behaved third thread doesn't rescue the other two from each other.",
+        },
+        {
+          q: "Three threads each acquire two locks in a fixed per-thread order that together forms a 3-way cycle (e.g. T1 wants L2 then L3; T2 wants L1 then L2; T3 wants L3 then L1). Under which scheduling condition can deadlock actually occur?",
+          options: [
+            "Any time at least two of the three threads happen to run concurrently",
+            "Only when all three threads are running concurrently — if even one hasn't started yet, or has already finished and released its locks, the cycle is missing a link and can't close",
+            "Deadlock occurs no matter how the three threads are scheduled, concurrently or not",
+            "Never — a three-way circular wait can't actually cause deadlock, only two-way cycles can",
+          ],
+          correctIndex: 1,
+          explain: "A genuine N-way circular wait needs every thread in the cycle to simultaneously hold its piece while blocked waiting for the next one. Run any two of the three to completion first, in any pairing, and the one lock they share is never mutually held-and-wanted in both directions at once — only running all three concurrently lets the full cycle actually close.",
         },
       ],
     },

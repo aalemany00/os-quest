@@ -1,11 +1,11 @@
-import { TOPICS } from "./content/index.js?v=20";
-import { mountQuiz } from "./modes/quiz.js?v=20";
-import { mountOrdering } from "./modes/ordering.js?v=20";
-import { mountMatching } from "./modes/matching.js?v=20";
-import { mountSchedulerSim } from "./modes/scheduler-sim.js?v=20";
-import { mountSchedulerPractice } from "./modes/scheduler-practice.js?v=20";
-import { mountRaceSim } from "./modes/race-sim.js?v=20";
-import { mountFlashcards } from "./modes/flashcards.js?v=20";
+import { TOPICS } from "./content/index.js?v=21";
+import { mountQuiz } from "./modes/quiz.js?v=21";
+import { mountOrdering } from "./modes/ordering.js?v=21";
+import { mountMatching } from "./modes/matching.js?v=21";
+import { mountSchedulerSim } from "./modes/scheduler-sim.js?v=21";
+import { mountSchedulerPractice } from "./modes/scheduler-practice.js?v=21";
+import { mountRaceSim } from "./modes/race-sim.js?v=21";
+import { mountFlashcards } from "./modes/flashcards.js?v=21";
 
 // Legacy (pre-profile) single-user keys — migrated into the first profile created
 // on a given device, so nobody loses progress when this feature rolls out.

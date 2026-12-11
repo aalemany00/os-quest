@@ -45,6 +45,10 @@ export default {
       heading: "Covering conditions: when you genuinely need broadcast",
       body: "Sometimes signal() can't know WHICH waiting thread should wake up. The textbook's example: a memory allocator where threads block in allocate() until enough bytes are free; a free() of 50 bytes should wake a thread waiting for 10 bytes, but not one waiting for 100 — yet signal() has no way to pick the right one. The fix is broadcast(): wake every waiting thread, let each one re-check its own condition (in its own while loop) and go right back to sleep if it still isn't satisfied. This is called a covering condition — it conservatively covers every thread that might need to wake, at the cost of some wasted wakeups. It is NOT the default move, though: for producer/consumer, the better fix was two separate condition variables, not broadcasting on one. Reach for broadcast specifically when, like the allocator, you genuinely can't tell in advance which single thread should wake.",
     },
+    {
+      heading: "Attempt 4's fine print: does statement order matter, and does it generalize?",
+      body: "Two details worth isolating in Attempt 4. First: inside the child, does it matter whether `done = 1;` happens before or after `signal(&c)`? As long as BOTH happen while the child holds the lock, no — the parent only ever re-checks `done` after it has re-acquired that same lock itself, so whichever order the child's two statements execute in, the parent can never observe a state where the signal already fired but `done` is still 0 by the time it looks. Second, the same `done`-flag trick generalizes past 'wait for one child': if a parent forks MAX children and needs to wait for ALL of them (without using pthread_join()), swap the boolean `done` for a shared counter — each child locks, increments the counter, signals, and unlocks; the parent loops `while (counter < MAX) wait(&c, &m);`. It's the exact same lost-signal fix as before, just counting up to MAX instead of flipping a single bit — this counting pattern is the same basic idea behind building a barrier out of a condition variable plus a counter.",
+    },
   ],
   blocks: [
     {
@@ -171,6 +175,49 @@ export default {
         { term: "while (!condition) wait(...)", def: "The only safe pattern: re-checks the condition after waking, protecting against both Mesa semantics and spurious wakeups." },
         { term: "A state variable (e.g. `done`)", def: "What actually lets a thread detect 'the event I cared about already happened before I started waiting' — without it, a signal sent too early is simply lost." },
         { term: "Covering condition", def: "A case where signal() can't target the right thread, so broadcast() conservatively wakes everyone, trading a few wasted wakeups for correctness." },
+      ],
+    },
+    {
+      type: "quiz",
+      id: "cv-attempt4-quiz",
+      title: "Attempt 4: Fine Print",
+      sampleSize: 2,
+      questions: [
+        {
+          q: "In Attempt 4's child, does it matter whether `done = 1;` executes before or after `Cond_signal(&c);`, given that both happen while the child holds the lock?",
+          options: [
+            "Yes — signal() must come first, or the parent will never wake up",
+            "No — since the parent only re-checks `done` after it has re-acquired that same lock, it can never observe a state where the signal already fired but done is still 0; either order inside the locked region is safe",
+            "Yes — done = 1 must come first, or the program deadlocks",
+            "It only matters when there's more than one child",
+          ],
+          correctIndex: 1,
+          explain: "The parent's while-check and the child's two statements are all serialized by the same lock. Whatever order the child does them in, the parent can't peek in the middle — it only ever sees the state after both have happened (if it was asleep) or before either happened (if it got the lock first).",
+        },
+        {
+          q: "A parent forks MAX children and must wait for all of them to finish, without using pthread_join(). Using the same `done`-flag idea from Attempt 4, what's the minimal change needed?",
+          options: [
+            "Replace the boolean `done` with a shared counter that each child increments under the lock before signaling; the parent loops while (counter < MAX) wait(&c, &m);",
+            "Give each child its own separate condition variable",
+            "Nothing — the single boolean from Attempt 4 already handles any number of children",
+            "Switch from signal() to broadcast() and leave the boolean exactly as it was",
+          ],
+          correctIndex: 0,
+          explain: "The boolean only ever tracks 'has at least one thing happened', which can't distinguish 1 child finishing from all MAX finishing. A shared counter, incremented under the lock by each child before it signals, lets the parent's while-loop keep waiting until every child has checked in.",
+        },
+      ],
+    },
+    {
+      type: "ordering",
+      id: "cv-maxchildren-order",
+      title: "Generalizing Attempt 4 to MAX Children",
+      prompt: "Put these steps of the counter-based generalization in the correct order.",
+      steps: [
+        "Parent initializes a shared counter (e.g. int done = 0) and forks MAX children",
+        "Each child, independently, locks the shared mutex once it finishes its own work",
+        "Each child increments the shared counter (done++) while holding the lock, then signals the condition variable and unlocks",
+        "The parent locks the mutex and loops while (done < MAX) wait(&c, &m);, re-checking the counter every time it wakes",
+        "Once the counter reaches MAX, the parent's while condition is false, so it exits the loop (still holding the lock) and unlocks — now certain every child has finished",
       ],
     },
   ],

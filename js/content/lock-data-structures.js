@@ -227,6 +227,68 @@ export default {
       ],
     },
     {
+      type: "quiz",
+      id: "lds-sloppy-trace2-quiz",
+      title: "Trace a Sloppy Counter — 2 Cores, S=3 (Mock Final Q3)",
+      questions: [
+        {
+          q: "2 cores (L1, L2) and global G all start at 0, with sloppiness threshold S=3 (a local counter flushes into G and resets to 0 the instant it HITS 3). The increment sequence is: step1 core1, step2 core2, step3 core1. What are L1, L2, and G after step 3?",
+          options: [
+            "L1=2, L2=1, G=0",
+            "L1=1, L2=1, G=0",
+            "L1=2, L2=1, G=3",
+            "L1=3, L2=1, G=0",
+          ],
+          correctIndex: 0,
+          explain: "Step 1: core 1 increments, L1: 0 to 1. Step 2: core 2 increments, L2: 0 to 1. Step 3: core 1 increments again, L1: 1 to 2. Neither local counter has hit the threshold of 3 yet, so G is still untouched at 0.",
+        },
+        {
+          q: "Step 4: core 1 increments again (continuing from L1=2, L2=1, G=0). What are L1, L2, and G right after step 4?",
+          options: [
+            "L1=0, L2=1, G=3 (L1 hit 3, flushed into G, reset to 0)",
+            "L1=3, L2=1, G=0",
+            "L1=0, L2=1, G=0",
+            "L1=1, L2=1, G=3",
+          ],
+          correctIndex: 0,
+          explain: "Core 1's increment takes L1 from 2 to 3 — the instant it HITS the threshold S=3, its value flushes into G (0 to 3) and L1 resets to 0. L2 is untouched by this step.",
+        },
+        {
+          q: "Steps 5 and 6: core 2 increments at both steps (continuing from L1=0, L2=1, G=3). What are L1, L2, and G after step 6?",
+          options: [
+            "L1=0, L2=0, G=6 (L2 went 1 to 2 to 3, hit the threshold on step 6, flushed into G, reset to 0)",
+            "L1=0, L2=3, G=3",
+            "L1=0, L2=0, G=3",
+            "L1=0, L2=2, G=4",
+          ],
+          correctIndex: 0,
+          explain: "Step 5: core 2 increments, L2: 1 to 2 — under the threshold, no flush. Step 6: core 2 increments again, L2: 2 to 3 — hits the threshold, flushes into G (3 to 6), and L2 resets to 0.",
+        },
+        {
+          q: "Steps 7-9 finish the trace: step7 core1, step8 core2, step9 core1 (continuing from L1=0, L2=0, G=6). What are the final L1, L2, and G — and does reading G give the true total number of increments performed across all 9 steps?",
+          options: [
+            "Final: L1=2, L2=1, G=6 — no: G reads 6, but 9 increments actually happened; the gap of 3 is exactly the 2+1 still sitting unflushed in L1 and L2",
+            "Final: L1=2, L2=1, G=9 — yes, G exactly equals the true total of 9",
+            "Final: L1=0, L2=0, G=9 — yes, G exactly equals the true total",
+            "Final: L1=2, L2=1, G=6 — yes, G equals the true total because flushes already happened",
+          ],
+          correctIndex: 0,
+          explain: "Step 7: core 1 increments, L1: 0 to 1. Step 8: core 2 increments, L2: 0 to 1. Step 9: core 1 increments again, L1: 1 to 2. Neither hits the threshold of 3, so G stays at 6. Final state: L1=2, L2=1, G=6. The true total is 1 increment per step x 9 steps = 9; G + unflushed locals (6 + 2 + 1 = 9) always equals the true count, so reading G alone undercounts by exactly the 3 increments still parked in L1 and L2.",
+        },
+        {
+          q: "With 2 cores and sloppiness threshold S=3, what is the largest possible difference between what G reads and the true total count?",
+          options: [
+            "4 — each local counter can hold at most S-1 = 2 unflushed increments right before its next increment forces a flush, so the maximum simultaneously-hidden total across 2 cores is 2 x (S-1) = 2 x 2 = 4",
+            "3, since S=3",
+            "2, one per core regardless of S",
+            "6, since 2 cores x S = 2 x 3 = 6",
+          ],
+          correctIndex: 0,
+          explain: "A local counter flushes the instant it HITS S, so just before that it can hold at most S-1 unflushed increments. With 2 cores, the worst case is both local counters simultaneously sitting at S-1 unflushed increments, for a maximum gap of (number of cores) x (S-1) = 2 x (3-1) = 4. (Contrast with the earlier 4-core, S=4 trace, where the same formula gives 4 x (4-1) = 12 — the max gap scales with both the core count and the threshold.)",
+        },
+      ],
+    },
+    {
       type: "matching",
       id: "lds-technique-match",
       title: "Match the Technique to What It Solves",

@@ -179,5 +179,69 @@ export default {
         { term: "Page Fault Frequency (PFF)", def: "Give a process more frames if its fault rate rises above a high threshold; take frames away if it falls below a low threshold." },
       ],
     },
+    {
+      type: "quiz",
+      id: "pagerep-faultcount-quiz2",
+      title: "OPT vs. FIFO vs. LRU on a Second Reference String",
+      sampleSize: 6,
+      questions: [
+        {
+          q: "Reference string 5,3,7,5,3,1,0,7,1,6,4,3,2,1,3 (15 accesses -- the same string used for the TLB exercise, now asking about physical-memory page replacement instead of translation caching). With 3 page frames (initially empty), how many page faults does FIFO produce?",
+          options: ["10 faults (5 hits)", "9 faults (6 hits)", "11 faults (4 hits)", "15 faults (0 hits)"],
+          correctIndex: 0,
+          explain: "Simulating FIFO with 3 frames on this string gives 5 hits and 10 faults.",
+        },
+        {
+          q: "Same reference string, 3 frames. How many page faults does LRU produce?",
+          options: [
+            "11 faults (4 hits) -- actually WORSE than FIFO's 10 faults on this string",
+            "9 faults (6 hits) -- better than FIFO",
+            "10 faults (5 hits) -- identical to FIFO",
+            "6 faults (9 hits) -- matching Optimal",
+          ],
+          correctIndex: 0,
+          explain: "LRU produces only 4 hits / 11 faults here, one worse than FIFO's 10 faults -- a second concrete example (beyond the course's original reference string) that LRU doesn't always beat FIFO.",
+        },
+        {
+          q: "Same reference string, 3 frames. How many page faults does the (unimplementable) Optimal policy produce?",
+          options: ["9 faults (6 hits) -- the best of the three", "10 faults (5 hits)", "11 faults (4 hits)", "12 faults (3 hits)"],
+          correctIndex: 0,
+          explain: "Optimal produces 6 hits / 9 faults, the best of the three policies, exactly as expected since OPT always evicts the page used furthest in the future.",
+        },
+        {
+          q: "Ranking FIFO (10 faults), LRU (11 faults), and Optimal (9 faults) on this reference string with 3 frames, what's the surprising takeaway?",
+          options: [
+            "LRU is actually the WORST of the three here, even though it usually outperforms FIFO",
+            "FIFO is always the worst policy on any reference string",
+            "All three policies always tie once frame count is fixed",
+            "Optimal and FIFO always produce identical results",
+          ],
+          correctIndex: 0,
+          explain: "On this particular string, LRU (11 faults) is worse than even FIFO (10 faults) -- reinforcing that LRU's recency heuristic is not a universal guarantee, just a generally-good approximation.",
+        },
+        {
+          q: "Why does this reference string make LRU perform worse than FIFO, even though LRU usually has the edge?",
+          options: [
+            "LRU's choice of which page to evict depends entirely on the specific access pattern -- there's no guarantee it beats FIFO on every string, only that it tends to on average",
+            "LRU is only valid for reference strings with exactly 15 accesses",
+            "LRU requires knowing the future, so it cannot be simulated on real reference strings",
+            "FIFO and LRU are mathematically identical algorithms",
+          ],
+          correctIndex: 0,
+          explain: "Both FIFO and LRU are heuristics, not guarantees. Which one performs better depends on the exact sequence of accesses and frame count -- only Optimal is provably best, because it alone gets to see the future.",
+        },
+        {
+          q: "How does the hit count split across the three policies with 3 frames (out of 15 total accesses)?",
+          options: [
+            "FIFO: 5 hits, LRU: 4 hits, Optimal: 6 hits",
+            "FIFO: 6 hits, LRU: 5 hits, Optimal: 4 hits",
+            "FIFO: 4 hits, LRU: 6 hits, Optimal: 5 hits",
+            "All three: 5 hits",
+          ],
+          correctIndex: 0,
+          explain: "Hits + faults = 15 for each policy: FIFO 5+10, LRU 4+11, Optimal 6+9 -- Optimal on top, LRU surprisingly at the bottom on this particular string.",
+        },
+      ],
+    },
   ],
 };

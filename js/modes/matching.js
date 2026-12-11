@@ -1,4 +1,4 @@
-import { renderStreakStatus } from "./util.js?v=20";
+import { renderStreakStatus } from "./util.js?v=21";
 
 // Term <-> definition matching mode.
 // block: { id, title, pairs: [{ term, def }] }

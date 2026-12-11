@@ -233,6 +233,82 @@ export default {
       ],
     },
     {
+      type: "quiz",
+      id: "locks-mock-final-tf-quiz",
+      title: "True or False: Lock Implementations (Mock Final Q1)",
+      questions: [
+        {
+          q: "True or False: Replacing the spinning in a test-and-set lock with a call to yield() (giving up the CPU instead of busy-waiting) prevents starvation.",
+          options: [
+            "True — yield() guarantees every waiting thread eventually gets scheduled and acquires the lock",
+            "False — yield() avoids wasting a full timeslice on busy-waiting, but it's still just a scheduling hint: nothing stops the same thread from losing the race for the lock over and over",
+          ],
+          correctIndex: 1,
+          explain: "yield() swaps busy-waiting for voluntarily giving up the CPU, which helps performance (no wasted spinning), but it adds no fairness guarantee of its own — the OS scheduler could still pick the same unlucky thread last, call after call. Only a mechanism like the ticket lock's ordered turn-taking actually guarantees no starvation.",
+        },
+        {
+          q: "True or False: With the buggy flag-based spin lock (lock(): while (flag == 1) ; flag = 1; — no atomic instruction combining the check and the set), two threads can end up in the critical section at the same time.",
+          options: [
+            "True — an interrupt between the while-check and the flag=1 assignment can let two threads both see flag==0 and both fall through, so both enter the critical section",
+            "False — the while loop always blocks a second thread from entering, even without atomicity",
+          ],
+          correctIndex: 0,
+          explain: "Because the test and the set are two separate, non-atomic instructions, a poorly-timed interrupt right after one thread's while-check (but before its flag=1) lets a second thread's while-check also see flag==0. Both threads then proceed into the critical section — the exact mutual-exclusion failure that motivates building a real atomic instruction like TestAndSet.",
+        },
+      ],
+    },
+    {
+      type: "quiz",
+      id: "locks-ticket-state-quiz",
+      title: "Read a Ticket Lock's State (Mock Final Q2)",
+      questions: [
+        {
+          q: "Right now, ticket = 7 and turn = 4 (every thread holds at most one ticket; no thread has given up waiting). Which ticket number does the thread currently in the critical section hold?",
+          options: [
+            "Ticket 7, since that's the most recently issued ticket",
+            "Ticket 4 — whichever thread's myturn equals the current turn value is the one making progress",
+            "Ticket 3",
+            "There's no way to tell from ticket and turn alone",
+          ],
+          correctIndex: 1,
+          explain: "A thread's lock() spins while turn != myturn, so the moment turn equals a thread's myturn, that thread is the one in the critical section. Since turn = 4 right now, the thread holding ticket 4 is in the critical section.",
+        },
+        {
+          q: "With ticket = 7 and turn = 4, how many threads are currently spinning, waiting for the lock?",
+          options: [
+            "4 threads",
+            "3 threads",
+            "2 threads — tickets 0-6 have all been handed out (ticket=7 is the next one to hand out); tickets 0-3 already finished (turn=4 means 4 unlocks happened), ticket 4 is in the critical section, leaving tickets 5 and 6 still spinning",
+            "0 threads — every issued ticket has already finished",
+          ],
+          correctIndex: 2,
+          explain: "ticket = 7 means tickets 0 through 6 have already been issued by FetchAndAdd. turn = 4 means unlock() has run 4 times, so tickets 0, 1, 2, and 3 have already completed and left. Ticket 4 is the one currently in the critical section (per the previous question). That leaves tickets 5 and 6 still spinning, waiting for turn to reach them — 2 threads.",
+        },
+        {
+          q: "A new thread calls lock() while ticket = 7 and turn = 4. What is its myturn, and what are ticket and turn immediately afterward?",
+          options: [
+            "myturn = 7; ticket becomes 8; turn stays at 4",
+            "myturn = 8; ticket becomes 8; turn becomes 5",
+            "myturn = 7; ticket stays at 7; turn becomes 5",
+            "myturn = 4; ticket becomes 8; turn stays at 4",
+          ],
+          correctIndex: 0,
+          explain: "FetchAndAdd(&ticket) returns the OLD value (7) as the new thread's myturn, then increments ticket to 8. Acquiring a ticket never touches turn — only unlock() does that — so turn is unchanged at 4. The new thread now spins, since turn (4) != myturn (7).",
+        },
+        {
+          q: "Next, the thread currently in the critical section (ticket 4) calls unlock(). What is turn afterward, and which ticket's thread enters the critical section next?",
+          options: [
+            "turn becomes 5; ticket 5's thread enters next (ticket 6 and the newly-arrived ticket 7 keep waiting — ticket order is strictly preserved)",
+            "turn becomes 5; ticket 7's thread enters next, since it's the most recent arrival",
+            "turn stays at 4; no thread can enter until a new ticket is issued",
+            "turn becomes 8, matching the new value of ticket",
+          ],
+          correctIndex: 0,
+          explain: "unlock() only ever does turn = turn + 1, so turn goes from 4 to 5 — ticket is untouched by unlock(). Ticket 5 is now the thread whose myturn matches turn, so it enters the critical section next. Tickets 6 and 7 (the newly-arrived thread from the previous question) must still wait their turn — the ticket lock preserves strict arrival order.",
+        },
+      ],
+    },
+    {
       type: "matching",
       id: "locks-primitive-match",
       title: "Match the Primitive to What It Guarantees",

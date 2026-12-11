@@ -150,6 +150,123 @@ export default {
       ],
     },
     {
+      type: "quiz",
+      id: "memvirt-basebounds-reverse-quiz",
+      title: "Base-and-Bounds: Reverse-Engineering a Trace",
+      sampleSize: 5,
+      questions: [
+        {
+          q: "A trace shows VA 100 -> PA 200, VA 300 -> PA 400, and VA 1023 -> PA 1123 (all valid), while VA 1024 faults. What is the base register?",
+          options: ["base = 100", "base = 200", "base = 1023", "base = 1123"],
+          correctIndex: 0,
+          explain: "Every valid row is consistent with physical = virtual + base: 200-100=100, 400-300=100, 1123-1023=100. So base=100.",
+        },
+        {
+          q: "Same trace (base=100). VA 1023 is the LAST valid address and VA 1024 is the FIRST to fault. What is bounds?",
+          options: [
+            "bounds could be anywhere above 1023 -- not uniquely determined",
+            "bounds = 1024 exactly, since 1023 must be < bounds but 1024 must not be",
+            "bounds = 1023 exactly",
+            "bounds = 100, same as base",
+          ],
+          correctIndex: 1,
+          explain: "Valid requires 1023 < bounds; faulting requires 1024 >= bounds (i.e. bounds <= 1024). The only value satisfying both is bounds = 1024 exactly.",
+        },
+        {
+          q: "A second trace gives base=1000, bounds=2000 directly, with physical addresses 1000, 1100, 2999 all valid. What virtual address produced physical address 1000?",
+          options: ["VA = 0", "VA = 1000", "VA = 2000", "VA = 100"],
+          correctIndex: 0,
+          explain: "virtual = physical - base = 1000 - 1000 = 0.",
+        },
+        {
+          q: "Same trace (base=1000, bounds=2000). Physical address 2999 is valid. What virtual address is that, and why is it the largest VA that can still be valid?",
+          options: [
+            "VA = 1999 -- it's the largest value still less than bounds (2000)",
+            "VA = 2999 -- bounds doesn't apply to this address",
+            "VA = 2000 -- exactly equal to bounds",
+            "VA = 3999",
+          ],
+          correctIndex: 0,
+          explain: "virtual = 2999 - 1000 = 1999, and 1999 < 2000 (bounds), so it's valid -- and it's the largest possible valid VA, since 2000 itself would fault.",
+        },
+        {
+          q: "Same trace, a 4th access faults. Since any VA >= bounds (2000) would fault, what's the smallest virtual address that could produce that fault?",
+          options: ["VA = 2000", "VA = 1999", "VA = 3000", "VA = 1000"],
+          correctIndex: 0,
+          explain: "The bounds check is 0 <= VA < bounds. VA=2000 is the first value that is NOT less than bounds=2000, so it's the smallest VA that faults (any larger VA also faults -- the exact VA that caused this particular fault isn't fully pinned down, but 2000 is the boundary).",
+        },
+      ],
+    },
+    {
+      type: "quiz",
+      id: "memvirt-segmentation-trace-quiz",
+      title: "Segmentation: Forward Translation and Reverse-Engineering",
+      sampleSize: 6,
+      questions: [
+        {
+          q: "32-byte virtual address space (5-bit VAs), top bit selects the segment. Segment 0 (code/heap, grows up): base=40, bounds=10. For VA=3 (segment 0, offset=3), what's the physical address?",
+          options: ["PA = 43", "PA = 3", "PA = 33", "fault"],
+          correctIndex: 0,
+          explain: "Offset 3 is within segment 0's bounds (10), so PA = base + offset = 40 + 3 = 43.",
+        },
+        {
+          q: "Same segment 0 (base=40, bounds=10). VA=12 (offset=12). What happens?",
+          options: [
+            "PA = 52, a valid translation",
+            "Fault -- offset 12 is not less than bounds 10",
+            "PA = 40, wrapping to the base",
+            "It's routed to segment 1 instead",
+          ],
+          correctIndex: 1,
+          explain: "offset=12 >= bounds=10, so this is out of bounds and faults, exactly like plain base-and-bounds but checked per-segment.",
+        },
+        {
+          q: "Segment 1 (stack, grows down): base=100, bounds=6. VA=28 (binary 11100) selects segment 1 with a 4-bit offset field = 1100b = 12. Using negOffset = offsetbits - 16 (since MaxSegSize = 2^4 = 16), what's the physical address?",
+          options: [
+            "negOffset = 12-16 = -4; |{-4}| = 4 <= bounds 6, so PA = 100 - 4 = 96",
+            "PA = 100 + 12 = 112",
+            "Fault, since 12 > bounds 6",
+            "PA = 100 - 12 = 88",
+          ],
+          correctIndex: 0,
+          explain: "For a backward-growing segment, negOffset = offsetbits - MaxSegSize = 12 - 16 = -4. Its magnitude (4) is within bounds (6), so PA = base + negOffset = 100 - 4 = 96.",
+        },
+        {
+          q: "Same segment 1 (base=100, bounds=6). VA=20 (binary 10100) gives a 4-bit offset field of 0100b = 4, so negOffset = 4-16 = -12. What happens?",
+          options: [
+            "PA = 88, a valid translation",
+            "Fault -- |negOffset| = 12 is greater than bounds 6",
+            "PA = 100, since it rounds to the base",
+            "It gets redirected to segment 0",
+          ],
+          correctIndex: 1,
+          explain: "|-12| = 12 exceeds bounds (6), so this access is out of bounds for the (backward-growing) stack segment and faults.",
+        },
+        {
+          q: "A second trace must be reverse-engineered: VA=2 -> PA=72 and VA=7 -> PA=77 (both segment 0, since VA<16), while VA=9 faults. What is segment 0's base, and what range must its bounds fall in?",
+          options: [
+            "base = 70 (72-2 = 77-7); bounds is between 8 and 9 (valid at offset 7, faults at offset 9)",
+            "base = 72; bounds = 9 exactly",
+            "base = 70; bounds = 7 exactly",
+            "base = 65; bounds >= 9",
+          ],
+          correctIndex: 0,
+          explain: "base0 = 72-2 = 77-7 = 70. VA=7 (offset 7) is valid, so bounds0 > 7; VA=9 (offset 9) faults, so bounds0 <= 9. That pins bounds0 to the range 8-9, not a single exact value.",
+        },
+        {
+          q: "Same trace, segment 1 (VA >= 16): VA=30 -> PA=118, VA=27 -> PA=115 (both valid), VA=26 faults. Working out negOffsets (30->-2, 27->-5, 26->-6 using negOffset=offsetbits-16), what are segment 1's base and bounds?",
+          options: [
+            "base1 = 120 (118-(-2)); bounds1 = 5 exactly (valid at |-5|=5, faults at |-6|=6)",
+            "base1 = 118; bounds1 = 6 exactly",
+            "base1 = 120; bounds1 is only a range, 5 to 6",
+            "base1 = 116; bounds1 = 2",
+          ],
+          correctIndex: 0,
+          explain: "From VA=30: base1 + (-2) = 118, so base1 = 120. Check VA=27: 120 + (-5) = 115, matches. VA=27 valid means bounds1 >= 5; VA=26 faults means bounds1 < 6 (i.e. <= 5). Combined: bounds1 = 5 exactly.",
+        },
+      ],
+    },
+    {
       type: "ordering",
       id: "memvirt-contextswitch-order",
       title: "What the OS Does for Memory on a Context Switch",
