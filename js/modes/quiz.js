@@ -1,4 +1,4 @@
-import { prepareQuestions, renderStreakStatus } from "./util.js?v=19";
+import { prepareQuestions, renderStreakStatus } from "./util.js?v=20";
 
 // Multiple-choice quiz mode.
 // block: { id, title, sampleSize?, questions: [{ q, options: string[], correctIndex, explain }] }

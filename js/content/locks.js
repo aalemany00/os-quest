@@ -160,6 +160,79 @@ export default {
       ],
     },
     {
+      type: "quiz",
+      id: "locks-ticket-trace-quiz",
+      title: "Trace a Ticket Lock (Quiz 4, Q4)",
+      questions: [
+        {
+          q: "ticket and turn both start at 0. Step 1: T1 calls lock(). What are myturn, ticket (after), turn (after), and is T1 in the critical section?",
+          options: [
+            "myturn = 0, ticket after = 1, turn after = 0 — yes, T1 is in the critical section",
+            "myturn = 1, ticket after = 1, turn after = 0 — no, T1 must wait",
+            "myturn = 0, ticket after = 0, turn after = 0 — yes, T1 is in the critical section",
+            "myturn = 0, ticket after = 1, turn after = 1 — yes, T1 is in the critical section",
+          ],
+          correctIndex: 0,
+          explain: "FetchAndAdd(&ticket) returns the OLD value (0) as myturn, then increments ticket to 1. Since turn (0) == myturn (0), T1's spin condition is false immediately — T1 enters the critical section without ever spinning.",
+        },
+        {
+          q: "Step 2: T2 calls lock() (ticket=1, turn=0 after step 1). What are myturn, ticket (after), turn (after), and is T2 in the critical section?",
+          options: [
+            "myturn = 1, ticket after = 2, turn after = 0 — no, T2 spins (turn still 0, needs to reach 1)",
+            "myturn = 0, ticket after = 2, turn after = 0 — yes, T2 is in the critical section",
+            "myturn = 1, ticket after = 1, turn after = 0 — no, T2 spins",
+            "myturn = 1, ticket after = 2, turn after = 1 — yes, T2 is in the critical section",
+          ],
+          correctIndex: 0,
+          explain: "FetchAndAdd returns the current ticket value (1) as T2's myturn, then bumps ticket to 2. turn is still 0 (T1 hasn't unlocked yet), so 0 != 1 and T2 spins — turn is untouched by lock().",
+        },
+        {
+          q: "Step 3: T3 calls lock() (ticket=2, turn=0 after step 2). What are myturn, ticket (after), turn (after), and is T3 in the critical section?",
+          options: [
+            "myturn = 2, ticket after = 3, turn after = 0 — no, T3 spins behind T2",
+            "myturn = 3, ticket after = 3, turn after = 0 — no, T3 spins",
+            "myturn = 2, ticket after = 2, turn after = 0 — no, T3 spins",
+            "myturn = 2, ticket after = 3, turn after = 2 — yes, T3 is in the critical section",
+          ],
+          correctIndex: 0,
+          explain: "FetchAndAdd returns 2 (the current ticket) as T3's myturn and bumps ticket to 3. turn is still 0, so T3 spins — behind both T1 (already done) and T2 (myturn 1, still waiting).",
+        },
+        {
+          q: "Step 4: T1 calls unlock() (ticket=3, turn=0 after step 3). Write '-' for myturn. What are ticket (after), turn (after), and is T1 (the thread that just unlocked) in the critical section?",
+          options: [
+            "ticket after = 3 (unchanged), turn after = 1 — no, T1 just left the critical section",
+            "ticket after = 4, turn after = 1 — no, T1 just left the critical section",
+            "ticket after = 3 (unchanged), turn after = 0 — no, T1 just left the critical section",
+            "ticket after = 3 (unchanged), turn after = 1 — yes, T1 is still in the critical section",
+          ],
+          correctIndex: 0,
+          explain: "unlock() only ever does turn = turn + 1 (0 to 1) — it never touches ticket, which stays at 3. T1 has left the critical section. This turn=1 now matches T2's myturn (1), so T2 is the one who gets in next.",
+        },
+        {
+          q: "Step 5: T1 calls lock() again (ticket=3, turn=1 after step 4, with T2 now holding the lock and T3 still waiting with myturn=2). What are T1's new myturn, ticket (after), turn (after), and is T1 in the critical section?",
+          options: [
+            "myturn = 3, ticket after = 4, turn after = 1 — no, T1 spins (turn is 1, T1 needs turn == 3)",
+            "myturn = 3, ticket after = 4, turn after = 3 — yes, T1 is in the critical section",
+            "myturn = 1, ticket after = 4, turn after = 1 — no, T1 spins",
+            "myturn = 3, ticket after = 3, turn after = 1 — no, T1 spins",
+          ],
+          correctIndex: 0,
+          explain: "FetchAndAdd returns the current ticket (3) as T1's new myturn and bumps ticket to 4. turn is only 1 right now (T2 holds the lock, T3 is still waiting on turn==2), so T1 — despite being first to re-ask — must wait behind both T3 and T2's eventual unlock.",
+        },
+        {
+          q: "Step 6: T2 calls unlock() (ticket=4, turn=1 after step 5). What are ticket (after), turn (after), and who becomes eligible to enter the critical section next?",
+          options: [
+            "ticket after = 4 (unchanged), turn after = 2 — T3 becomes eligible (its myturn is 2)",
+            "ticket after = 5, turn after = 2 — T3 becomes eligible",
+            "ticket after = 4 (unchanged), turn after = 2 — T1 becomes eligible (it asked again first)",
+            "ticket after = 4 (unchanged), turn after = 1 — no one becomes eligible yet",
+          ],
+          correctIndex: 0,
+          explain: "unlock() again only does turn = turn + 1 (1 to 2); ticket is untouched. turn now equals T3's myturn (2), so T3 — not T1, even though T1 re-asked for the lock first — is the one who must get it next. The ticket lock enforces strict FIFO order: T1's new ticket (3) is served only after T3's (2) and T2's unlock sequence play out.",
+        },
+      ],
+    },
+    {
       type: "matching",
       id: "locks-primitive-match",
       title: "Match the Primitive to What It Guarantees",

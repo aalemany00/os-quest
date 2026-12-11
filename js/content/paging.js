@@ -1,0 +1,195 @@
+export default {
+  id: "paging",
+  icon: "🗂️",
+  title: "Paging",
+  description: "Fixed-size pages and page tables, why they get huge, multi-level tables to shrink them, and TLBs to make translation fast again.",
+  readings: [
+    { kind: "chapter", chapter: 18, title: "Paging: Introduction", file: "vm-paging.pdf" },
+    { kind: "chapter", chapter: 20, title: "Paging: Smaller Tables", file: "vm-smalltables.pdf" },
+    { kind: "chapter", chapter: 19, title: "Paging: Faster Translations (TLBs)", file: "vm-tlbs.pdf" },
+    { kind: "slides", title: "Lecture 11 — Paging (PreClass)", file: "TCSS 422 Lecture 11 Paging - PreClass.pptx" },
+  ],
+  notes: [
+    {
+      heading: "Paging basics: fixed-size chunks instead of variable-size segments",
+      body: "Segmentation chops an address space into a few variable-sized pieces (code, heap, stack), which leaves external fragmentation as a permanent headache. Paging instead chops BOTH the virtual address space and physical memory into fixed-size chunks: a virtual page and a physical page frame (PFN, aka PPN). Each process gets its own page table mapping virtual page numbers (VPN) to physical frame numbers. A virtual address splits into a VPN plus an offset within the page. Worked example from the slides: a 16-byte page size on a 64-byte address space gives 4 pages (2-bit VPN, 4-bit offset). Scaling that up: the same 64-byte, 4-page address space can be stored in a 128-byte physical memory (8 frames), with an example page table VP0->PF3, VP1->PF7, VP2->PF5, VP3->PF2 — a good one to practice matching/ordering on.",
+    },
+    {
+      heading: "Why paging is attractive",
+      body: "Allocation gets easy: the OS just keeps a free list of fixed-size chunks and hands out however many a process needs, no searching for a big-enough contiguous gap. There's no external fragmentation, since every chunk is the same size and any free frame fits any page. And the OS no longer needs to reason about which direction the heap or stack happens to be growing — that was only ever a segmentation-era problem.",
+    },
+    {
+      heading: "Paging's own limitations",
+      body: "Internal fragmentation can still happen — a process rarely uses memory in exact multiples of the page size, so the last page of each region wastes some space. Translation now costs an EXTRA memory reference: the hardware has to fetch the page-table entry before it can even go fetch the actual data, effectively doubling memory traffic (this is exactly the problem TLBs exist to fix, covered later in this topic). And the biggest one: the page table itself can become enormous, because you need one entry for every single page of the address space, used or not.",
+    },
+    {
+      heading: "Worked example: how big is a 32-bit linear page table, really",
+      body: "Verified from the professor's own AfterClass slide. 32-bit system means a 4GB address space. With 4KB (4096-byte) pages, total pages = 4GB / 4KB = 2^20 (about a million), so the PFN needs 20 bits. With 32-bit (4-byte) page table entries, page table size = 2^20 entries x 4 bytes = 4MB -- per process. The professor's own follow-up exercise: how many such processes' page tables would it take to fill up the ENTIRE 4GB of physical memory with nothing but page tables? 4GB / 4MB = 2^10 = 1024 processes. That's the whole point being made: page tables alone could eat all of physical memory well before 1024 real processes are even running.",
+    },
+    {
+      heading: "Using larger pages shrinks the table, but costs you elsewhere",
+      body: "Bump the page size to 16KB (2^14 bytes) on the same 32-bit address space: total pages = 2^32 / 2^14 = 2^18 = 262,144 pages. Since the table shrinks in exact proportion to the page-size increase, moving from 4KB to 16KB pages (a 4x increase) cuts page-table memory to 1/4 of what it was. The catch: bigger pages make internal fragmentation worse, since small programs now waste more unused space per allocated page. There's no free lunch here, just a knob to trade one cost for the other.",
+    },
+    {
+      heading: "What actually lives inside a page table entry (PTE)",
+      body: "Besides the PFN itself, a PTE carries status bits: a Valid bit (is this translation even in use — lets the OS mark huge unused stretches of a sparse address space as invalid without allocating real frames for them), Protection bits (read / write / execute permissions), a Present bit (is the page actually in physical memory right now, or has it been swapped out to disk), a Dirty bit (has the page been modified since it was loaded — matters for deciding whether it needs to be written back on eviction), and a Reference/Accessed bit (has this page been touched recently — useful input for page-replacement decisions later in the course). The baseline, simplest design for the page table structure itself is a linear page table: literally just an array, indexed directly by VPN.",
+    },
+    {
+      heading: "Why a linear page table doesn't scale, and the multi-level fix",
+      body: "A linear page table for a 32-bit, 4KB-page address space needs 4MB per process — and most of that 4MB maps address space the process never actually uses (a typical program only uses a sliver near the bottom for code/heap and a sliver near the top for the stack). Multi-level (here, two-level) page tables fix this by splitting the virtual address into three pieces: a master/outer page number, a secondary/inner page number, and the offset. The master (page directory) table maps to secondary page tables, and -- the key trick -- the OS only has to allocate a secondary table for the portions of the address space that are actually in use. Entire unused regions just get one invalid entry in the master table instead of thousands of invalid PTEs in a giant linear array.",
+    },
+    {
+      heading: "Worked multi-level example, step by step",
+      body: "Verified from the professor's own AfterClass slide. Address space = 16KB (2^14 bytes), page size = 64 bytes (2^6) -> 2^14 / 2^6 = 2^8 = 256 virtual pages total. Each PTE is 2 bytes (16 bits: 8 bits for the PFN plus status bits). Each 64-byte page can hold 64/2 = 32 PTEs. So a one-level (linear) page table for this address space needs 256/32 = 8 pages just to hold all the PTEs. Now split into 2 levels: the 14-bit virtual address breaks into 3 bits for the page-directory (master) index, 5 bits for the page-table (secondary) index, and 6 bits for the offset (3+5+6=14, checks out). If every single secondary table actually had to exist, the full structure would need 9 pages total (1 page for the master directory + 8 pages for all the secondary tables) -- no savings over the linear table. But that's not the point: in practice most of a 16KB address space is unused, so far fewer than 8 secondary tables are ever actually allocated. As the professor's slide puts it, the multi-level structure ends up 'much smaller if not all used.'",
+    },
+    {
+      heading: "Multi-level page tables: the trade-off",
+      body: "Advantage: page-table space now grows only in proportion to how much address space is ACTUALLY used, and it can grow incrementally — just grab one more free page when a secondary table needs to expand. Disadvantage: this is a genuine time-space trade-off. A translation now needs 2 lookups into page-table structures (master, then secondary) plus 1 more to fetch the real data/code — effectively TRIPLING the cost of a memory access for a 2-level scheme (and it only gets worse for deeper structures, like the 4-level tables real 64-bit systems use). There's also straightforward added implementation complexity in walking multiple levels correctly.",
+    },
+    {
+      heading: "Does paging make the system too slow?",
+      body: "Every single memory reference now potentially costs an extra reference (or several, for multi-level tables) just to walk the page table before you ever touch the real data. That overhead is the whole motivation for the next piece of hardware.",
+    },
+    {
+      heading: "TLBs: caching translations so you can skip the page-table walk",
+      body: "A Translation Lookaside Buffer (TLB) is a small hardware cache, living inside the MMU, of recently-used virtual-page-number -> PTE translations. The cache TAGS are virtual page numbers; the cache VALUES are PTEs (not final physical addresses -- you still have to combine the PFN out of the PTE with the original offset to get the actual physical address). On a TLB hit, translation skips the page table entirely and is fast. On a TLB miss, either the hardware or the OS (architecture-dependent) walks the page table, loads the resulting PTE into the TLB, then retries -- this time it hits. In practice, TLB hit rates exceed 99% for most programs, because of spatial and temporal locality in real memory-access patterns. TLB entry replacement (which cached entry to evict to make room) is handled with a simple policy in hardware -- something like LRU or a 'last/least-recently-used' approximation, sometimes even plain random, since random avoids some surprising worst cases that a 'smarter' policy like strict LRU can hit.",
+    },
+    {
+      heading: "Worked TLB example: working out a hit rate from scratch",
+      body: "Set up exactly as on the professor's slide: a 256-byte program address space (so 8 address bits total), page size 16 bytes (4 offset bits), leaving 4 bits for the VPN (16 total virtual pages). An array of 10 four-byte integers is accessed in order, a[0] through a[9]. Reasoning it out: each 16-byte page holds exactly 4 of these 4-byte ints, so the 10 accesses span 3 pages -- a[0]..a[3] on page P, a[4]..a[7] on page P+1, a[8]..a[9] on page P+2. The TLB starts out empty for these pages, so the FIRST access to each new page is necessarily a miss, and every later access to an already-touched page is a hit. That's 3 misses (a[0], a[4], a[8]) and 7 hits out of 10 accesses total, for a 70% hit rate. Translating that into memory traffic: a TLB hit costs 1 memory reference (just the data itself); a TLB miss costs 2 (one to walk the page table, one more for the actual data). Total memory references = 7x1 + 3x2 = 13. (This derivation follows the professor's own example setup -- the specific hit/miss trace and totals above are worked out here, not quoted from an answer key.)",
+    },
+  ],
+  blocks: [
+    {
+      type: "flashcards",
+      id: "paging-flash",
+      title: "Paging Vocabulary",
+      cards: [
+        { front: "Paging (vs. segmentation)", back: "Divides both the virtual address space and physical memory into fixed-size chunks (pages / page frames) instead of variable-size segments. Eliminates external fragmentation; allocation is just handing out free fixed-size chunks." },
+        { front: "VPN / PFN (or PPN)", back: "Virtual Page Number and Physical Frame Number (aka Physical Page Number). A virtual address splits into VPN + offset; the page table maps VPN -> PFN; the offset is never translated, it's copied straight through." },
+        { front: "Page table", back: "Per-process data structure mapping each virtual page number to a physical frame number. The simplest implementation is a linear page table — a plain array indexed by VPN." },
+        { front: "Internal fragmentation (paging)", back: "Wasted space because a process's memory usage isn't an exact multiple of the page size — the last page of a region is only partly used. Gets worse with bigger pages." },
+        { front: "External fragmentation", back: "The fragmentation problem that segmentation has and paging does NOT — since every chunk (page/frame) is the same fixed size, any free frame fits any page, so there's no scattered unusable free space." },
+        { front: "Valid bit (PTE)", back: "Marks whether a page-table entry's translation is actually in use. Lets the OS mark large unused stretches of a sparse address space invalid, without allocating real physical frames for them." },
+        { front: "Present bit (PTE)", back: "Whether the page is currently in physical memory, versus swapped out to disk." },
+        { front: "Dirty bit (PTE)", back: "Whether the page has been modified since it was loaded into memory — matters when deciding whether it needs to be written back before eviction." },
+        { front: "Reference / Accessed bit (PTE)", back: "Tracks whether a page has recently been touched — useful input for page-replacement policy decisions." },
+        { front: "Why linear page tables don't scale", back: "A 32-bit, 4KB-page address space needs a 4MB page table PER PROCESS — and most of it maps address space the process never actually uses." },
+        { front: "Multi-level (two-level) page table", back: "Splits the virtual address into a master/outer page number, a secondary/inner page number, and an offset. The master table maps to secondary tables; secondary tables for entirely-unused regions are simply never allocated." },
+        { front: "Multi-level page table trade-off", back: "Advantage: only allocates page-table space proportional to address space actually used, and grows incrementally. Disadvantage: a time-space trade-off — an extra lookup level per translation costs real translation time (and more implementation complexity)." },
+        { front: "TLB (Translation Lookaside Buffer)", back: "A small hardware cache inside the MMU of recent VPN -> PTE translations. Cache tags = virtual page numbers; cache values = PTEs (you still add the offset yourself after a hit)." },
+        { front: "TLB hit vs. TLB miss", back: "Hit: translation found in the TLB, skip the page-table walk entirely — fast. Miss: hardware (or OS) walks the page table, loads the PTE into the TLB, then retries — now it hits." },
+        { front: "Typical real-world TLB hit rate", back: "Over 99% in practice, thanks to spatial and temporal locality in how programs actually access memory." },
+        { front: "TLB replacement policy", back: "Which cached entry to evict when the TLB is full and a new translation needs to be inserted. Implemented in hardware; often a simple LRU-like or even random policy." },
+      ],
+    },
+    {
+      type: "quiz",
+      id: "paging-worked-quiz",
+      title: "Paging Worked Numbers",
+      sampleSize: 7,
+      questions: [
+        {
+          q: "32-bit address space (4GB), 4KB (4096-byte) pages. How many total pages does a linear page table need to cover, and how many bits does the PFN need?",
+          options: [
+            "2^20 pages, 20-bit PFN",
+            "2^12 pages, 12-bit PFN",
+            "2^32 pages, 32-bit PFN",
+            "2^10 pages, 10-bit PFN",
+          ],
+          correctIndex: 0,
+          explain: "Total pages = address space / page size = 4GB / 4KB = 2^32 / 2^12 = 2^20 (about a million), so you need 20 bits to number every possible PFN.",
+        },
+        {
+          q: "Same 32-bit, 4KB-page system, with 32-bit (4-byte) page table entries. How big is ONE process's linear page table?",
+          options: ["4KB", "1MB", "4MB", "4GB"],
+          correctIndex: 2,
+          explain: "2^20 entries x 4 bytes/entry = 4MB. This is the number the professor's own AfterClass slide uses.",
+        },
+        {
+          q: "If each process's page table is 4MB, how many processes' page tables would it take to completely fill the 4GB of physical memory with nothing but page tables?",
+          options: ["4", "100", "1024", "4096"],
+          correctIndex: 2,
+          explain: "4GB / 4MB = 2^32 / 2^22 = 2^10 = 1024 processes. That's the professor's own worked exercise -- page tables alone could exhaust all of physical memory well before 1024 real processes exist.",
+        },
+        {
+          q: "Switching that same 32-bit address space to 16KB (2^14-byte) pages, how many total virtual pages result, and what happens to the page table's size compared to 4KB pages?",
+          options: [
+            "2^18 pages; table shrinks to 1/4 the size",
+            "2^18 pages; table grows 4x",
+            "2^20 pages; table size is unchanged",
+            "2^14 pages; table shrinks to 1/16 the size",
+          ],
+          correctIndex: 0,
+          explain: "2^32 / 2^14 = 2^18 pages. Since page size went up 4x (4KB -> 16KB), the number of pages (and thus table size) drops to 1/4. Trade-off: worse internal fragmentation for small programs.",
+        },
+        {
+          q: "Multi-level example: 16KB (2^14) address space, 64-byte (2^6) pages, 2-byte PTEs. How many total virtual pages, and how many pages does a ONE-level linear table need to store all the PTEs?",
+          options: [
+            "256 virtual pages; 8 pages needed for the linear table",
+            "64 virtual pages; 2 pages needed for the linear table",
+            "256 virtual pages; 32 pages needed for the linear table",
+            "16 virtual pages; 1 page needed for the linear table",
+          ],
+          correctIndex: 0,
+          explain: "2^14/2^6 = 2^8 = 256 virtual pages. Each 64-byte page holds 64/2 = 32 PTEs (2 bytes each), so the linear table needs 256/32 = 8 pages.",
+        },
+        {
+          q: "For that same 16KB/64-byte-page example split into a 2-level table (3-bit directory index, 5-bit secondary index, 6-bit offset), how many total pages would the structure need if EVERY secondary table actually had to be allocated?",
+          options: [
+            "9 pages (1 master directory page + 8 secondary table pages)",
+            "8 pages (just the secondary tables, no directory needed)",
+            "1 page (the directory replaces the need for secondary tables)",
+            "256 pages (one per virtual page)",
+          ],
+          correctIndex: 0,
+          explain: "1 page for the master/directory table plus the 8 secondary-table pages = 9 -- no savings if every region were in use. The real win only shows up when most of the address space is unused, so far fewer than 8 secondary tables actually get allocated.",
+        },
+        {
+          q: "TLB example: 256-byte address space (8 address bits), 16-byte pages (4 offset bits, 4-bit VPN). An array of 10 four-byte ints is accessed in order, a[0]..a[9], starting with an empty TLB. How many pages does this span, and what's the resulting TLB hit rate?",
+          options: [
+            "3 pages; 70% hit rate (3 misses, 7 hits)",
+            "10 pages; 0% hit rate",
+            "1 page; 100% hit rate",
+            "2 pages; 50% hit rate",
+          ],
+          correctIndex: 0,
+          explain: "Each 16-byte page holds 4 of these 4-byte ints, so 10 accesses span 3 pages (4+4+2). Only the FIRST access to each new page misses: a[0], a[4], a[8] -- 3 misses, 7 hits out of 10 = 70%.",
+        },
+        {
+          q: "Using that same TLB trace (3 misses, 7 hits out of 10 accesses), and counting a hit as 1 memory reference and a miss as 2 (one page-table walk + one data fetch), what's the total number of memory references for all 10 accesses?",
+          options: ["10", "13", "17", "20"],
+          correctIndex: 1,
+          explain: "7 hits x 1 reference + 3 misses x 2 references = 7 + 6 = 13 total memory references.",
+        },
+      ],
+    },
+    {
+      type: "matching",
+      id: "paging-pte-match",
+      title: "Match the PTE Flag to What It Tracks",
+      pairs: [
+        { term: "Valid bit", def: "Whether this translation is in use at all -- lets the OS mark unused regions of a sparse address space invalid without allocating real frames for them." },
+        { term: "Protection bits", def: "Read / write / execute permissions for the page." },
+        { term: "Present bit", def: "Whether the page is currently in physical memory, or has been swapped out to disk." },
+        { term: "Dirty bit", def: "Whether the page has been modified since it was loaded -- relevant to whether it must be written back before eviction." },
+        { term: "Reference (accessed) bit", def: "Whether the page has been touched recently -- useful input to page-replacement decisions." },
+        { term: "PFN (physical frame number)", def: "The actual physical-memory location this virtual page is currently mapped to." },
+      ],
+    },
+    {
+      type: "ordering",
+      id: "paging-tlb-order",
+      title: "Order the Steps of a TLB Miss, Then a Later Hit",
+      prompt: "Put these in order: a program accesses a virtual address for the first time (TLB miss), then accesses another address on the SAME page shortly after (TLB hit).",
+      steps: [
+        "Hardware extracts the VPN from the virtual address and checks the TLB",
+        "TLB lookup misses -- no cached translation for this VPN",
+        "Page table is walked (by hardware or OS, depending on architecture) to find the PTE",
+        "The resulting VPN -> PTE translation is inserted into the TLB",
+        "The instruction is retried, and this time the TLB lookup succeeds",
+        "A later access to a different address on the SAME page extracts the same VPN and hits in the TLB directly, skipping the page-table walk entirely",
+      ],
+    },
+  ],
+};

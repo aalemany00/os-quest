@@ -154,6 +154,79 @@ export default {
       ],
     },
     {
+      type: "quiz",
+      id: "lds-sloppy-trace-quiz",
+      title: "Trace a Sloppy Counter (Quiz 4, Q5)",
+      questions: [
+        {
+          q: "4 cores (L1-L4) and global G all start at 0, with sloppiness threshold S=4 (a local counter flushes into G and resets to 0 the instant it HITS 4). Time 1: cores 1 and 2 each increment their own local counter once. What are L1, L2, L3, L4, and G now?",
+          options: [
+            "L1=1, L2=1, L3=0, L4=0, G=0",
+            "L1=1, L2=1, L3=0, L4=0, G=2",
+            "L1=1, L2=0, L3=0, L4=0, G=1",
+            "L1=4, L2=4, L3=0, L4=0, G=0",
+          ],
+          correctIndex: 0,
+          explain: "Only cores 1 and 2 incremented, each bumping its own local counter by 1 with no cross-core contention. Neither reached the threshold of 4, so nothing flushes to G yet.",
+        },
+        {
+          q: "Time 2 (continuing from L1=1, L2=1, L3=0, L4=0, G=0): cores 1 and 3 each increment. What are L1, L2, L3, L4, and G now?",
+          options: [
+            "L1=2, L2=1, L3=1, L4=0, G=0",
+            "L1=2, L2=2, L3=1, L4=0, G=0",
+            "L1=1, L2=1, L3=1, L4=0, G=0",
+            "L1=2, L2=1, L3=1, L4=0, G=2",
+          ],
+          correctIndex: 0,
+          explain: "Core 1 increments its local counter again (1 to 2); core 3 increments its own local counter for the first time (0 to 1). L2 and L4 are untouched this step. Still no local counter at 4, so G stays 0.",
+        },
+        {
+          q: "Time 3 (continuing from L1=2, L2=1, L3=1, L4=0, G=0): cores 1 and 4 each increment. What are L1, L2, L3, L4, and G now?",
+          options: [
+            "L1=3, L2=1, L3=1, L4=1, G=0",
+            "L1=4, L2=1, L3=1, L4=1, G=0",
+            "L1=3, L2=1, L3=1, L4=1, G=3",
+            "L1=3, L2=2, L3=1, L4=1, G=0",
+          ],
+          correctIndex: 0,
+          explain: "Core 1 goes from 2 to 3 (still under the threshold of 4, so no flush yet); core 4 increments for the first time (0 to 1). L1 is now one increment away from triggering a flush on its next bump.",
+        },
+        {
+          q: "Time 4 (continuing from L1=3, L2=1, L3=1, L4=1, G=0): cores 1 and 2 each increment. What are L1, L2, L3, L4, and G now?",
+          options: [
+            "L1=0, L2=2, L3=1, L4=1, G=4 (L1 hit 4, flushed to G, reset to 0)",
+            "L1=4, L2=2, L3=1, L4=1, G=0",
+            "L1=1, L2=2, L3=1, L4=1, G=3",
+            "L1=0, L2=2, L3=1, L4=1, G=3",
+          ],
+          correctIndex: 0,
+          explain: "Core 1's increment takes L1 from 3 to 4 — the instant it HITS the threshold S=4, its value flushes into G (G: 0 to 4) and L1 resets to 0. Core 2's increment is independent: L2 goes from 1 to 2.",
+        },
+        {
+          q: "Time 5 (continuing from L1=0, L2=2, L3=1, L4=1, G=4): cores 2 and 3 each increment. What are L1, L2, L3, L4, and G now?",
+          options: [
+            "L1=0, L2=3, L3=2, L4=1, G=4",
+            "L1=0, L2=3, L3=2, L4=1, G=5",
+            "L1=0, L2=4, L3=2, L4=1, G=4",
+            "L1=0, L2=3, L3=1, L4=1, G=4",
+          ],
+          correctIndex: 0,
+          explain: "L2 goes from 2 to 3 and L3 goes from 1 to 2 — neither reaches 4, so G is untouched and stays at 4 from the time-4 flush.",
+        },
+        {
+          q: "Time 6 (continuing from L1=0, L2=3, L3=2, L4=1, G=4): cores 2 and 4 each increment, ending the trace. What are the final L1, L2, L3, L4, and G — and does G's value at this point equal the true total number of increments performed across all 6 time steps?",
+          options: [
+            "L1=0, L2=0, L3=2, L4=2, G=8 — no: G reads 8, but 12 increments actually happened (the 4 still sitting unflushed in L3+L4 account for the gap)",
+            "L1=0, L2=0, L3=2, L4=2, G=8 — yes, G exactly equals the true total of 8 increments",
+            "L1=0, L2=4, L3=2, L4=2, G=4 — no, G undercounts",
+            "L1=0, L2=0, L3=2, L4=2, G=12 — yes, G exactly equals the true total",
+          ],
+          correctIndex: 0,
+          explain: "L2's increment takes it from 3 to 4 — hits the threshold, flushes into G (4 to 8), resets to 0. L4 goes from 1 to 2 (no flush). Final state: L1=0, L2=0, L3=2, L4=2, G=8. The true total is 2 increments x 6 time steps = 12; reading G gives only 8 because L3 (2) and L4 (2) haven't flushed yet — G + unflushed locals (8 + 2 + 2 = 12) always equals the true count. This is exactly the staleness the sloppy counter trades for scalability — with 4 cores and S=4, the largest this gap can ever get is 4 x (S-1) = 12, since each local counter can hold at most S-1 before its next increment forces a flush.",
+        },
+      ],
+    },
+    {
       type: "matching",
       id: "lds-technique-match",
       title: "Match the Technique to What It Solves",

@@ -1,4 +1,4 @@
-import { renderStreakStatus } from "./util.js?v=19";
+import { renderStreakStatus } from "./util.js?v=20";
 
 // Flashcard mode — flip to reveal, self-rate known/unknown.
 // block: { id, title, cards: [{ front, back }] }
